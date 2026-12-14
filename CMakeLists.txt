@@ -10,5 +10,9 @@ set_target_properties(eigenvalues_finder PROPERTIES CXX_EXTENSIONS OFF)
 
 target_compile_options(eigenvalues_finder PRIVATE
     -Wall -Wextra -Wpedantic
+    -march=native
+    -fno-math-errno
+    -funroll-loops
+    -fno-trapping-math
     $<$<CONFIG:Release>:-O3>
 )
