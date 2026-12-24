@@ -69,15 +69,15 @@ int main(int ac, char *av[]) {
     print_matrix(size, size, a.data(), m);
 
     const auto start = std::chrono::steady_clock::now();
-    const SolverStats stats =
+    const Residuals result =
         solve(size, a.data(), x.data(), eps, rotations, threads);
     const auto end = std::chrono::steady_clock::now();
     const double seconds = std::chrono::duration<double>(end - start).count();
 
     std::printf("Eigenvalues:\n");
     print_matrix(1, size, x.data(), m);
-    std::printf("Trace residual: %.6Le\n", stats.residuals.trace);
-    std::printf("Frobenius norm residual: %.6Le\n", stats.residuals.norm);
+    std::printf("Trace residual: %.6Le\n", result.trace);
+    std::printf("Frobenius norm residual: %.6Le\n", result.norm);
     std::printf("Time (in seconds): %.6f\n", seconds);
   } catch (const std::exception &error) {
     std::fprintf(stderr, "ERROR: %s\n", error.what());

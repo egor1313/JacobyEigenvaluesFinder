@@ -10,12 +10,6 @@
 #include <stdexcept>
 #include <vector>
 
-struct SolverStats {
-  std::size_t steps = 0;
-  std::size_t rotations = 0;
-  Residuals residuals;
-};
-
 template <typename T> struct Rotation {
   std::size_t j;
   T c, s;
@@ -46,15 +40,16 @@ Rotation<T> make_rotation(std::size_t j, T aii, T ajj, T aij) {
 }
 
 template <typename T>
-bool prepare_rotations(std::size_t n, T *A, std::size_t i, long double eps,
+bool prepare_rotations(std::size_t n, T *A, std::size_t i,
+                       long double threshold,
                        std::vector<Rotation<T>> &rotations) {
   rotations.clear();
-  T *Ai = A + i * n;
-  T &aii = Ai[i];
+  T *row_i = A + i * n;
+  T &aii = row_i[i];
 
   for (std::size_t j = i + 1; j < n; ++j) {
-    T &aij = Ai[j];
-    if (std::abs(aij) <= eps)
+    T &aij = row_i[j];
+    if (std::abs(aij) <= threshold)
       continue;
 
     T *Aj = A + j * n;
@@ -70,7 +65,7 @@ bool prepare_rotations(std::size_t n, T *A, std::size_t i, long double eps,
 
     rotations.push_back(rot);
     for (std::size_t k = j + 1; k < n; ++k)
-      rot.apply(Ai[k], Aj[k]);
+      rot.apply(row_i[k], Aj[k]);
   }
   return true;
 }
@@ -112,15 +107,15 @@ template <typename T> struct SolverData {
   std::vector<Sums> sums;
   pthread_barrier_t barrier{};
 
-  SolverStats stats{};
+  Residuals result{};
   Sums original{};
   long double eps_norma = 0;
   bool done = false;
   const char *error = nullptr;
 
-  void check_convergence() {
+  void check_convergence(int step) {
     const Sums total = total_sums(sums);
-    if (stats.steps == 0) {
+    if (step == 0) {
       original = total;
       const long double norma =
           std::sqrt(total.diag_squared + total.off_squared);
@@ -128,17 +123,12 @@ template <typename T> struct SolverData {
     }
 
     if (total.off_squared <= eps_norma * eps_norma) {
-      stats.residuals = residuals(original, total);
+      result = residuals(original, total);
       done = true;
-    } else if (stats.steps >= 100) {
+    } else if (step >= 100) {
       error = "Jacobi method did not converge";
       done = true;
     }
-  }
-
-  void sync() {
-    if (p > 1)
-      pthread_barrier_wait(&barrier);
   }
 };
 
@@ -154,32 +144,26 @@ template <typename T> void jacobi(SolverData<T> &d, std::size_t tid) {
   const std::size_t p = d.p;
   T *A = d.A;
 
-  while (true) {
+  for (int step = 0;; ++step) {
     d.sums[tid] = matrix_sums(n, A, tid, p);
-    d.sync();
+    pthread_barrier_wait(&d.barrier);
     if (tid == 0)
-      d.check_convergence();
-    d.sync();
+      d.check_convergence(step);
+    pthread_barrier_wait(&d.barrier);
     if (d.done)
       break;
 
-    const long double porog = d.eps_norma / n;
+    const long double threshold = d.eps_norma / n;
     for (std::size_t i = 0; i + 1 < n; ++i) {
-      if (tid == 0) {
-        if (!prepare_rotations(n, A, i, porog, d.rotations))
-          d.error = "Overflow in Jacobi rotation";
-        d.stats.rotations += d.rotations.size();
-      }
-      d.sync();
+      if (tid == 0 && !prepare_rotations(n, A, i, threshold, d.rotations))
+        d.error = "Overflow in Jacobi rotation";
+      pthread_barrier_wait(&d.barrier);
       if (d.error)
         return;
 
       apply_rotations(n, A, i, d.rotations, tid, p);
-      d.sync();
+      pthread_barrier_wait(&d.barrier);
     }
-
-    if (tid == 0)
-      ++d.stats.steps;
   }
 
   if (!d.error) {
@@ -197,8 +181,8 @@ template <typename T> void *solver_worker(void *arg) {
 }
 
 template <typename T>
-SolverStats solve(std::size_t n, T *A, T *lambda, double eps,
-                  std::vector<Rotation<T>> &rotations, std::size_t p = 1) {
+Residuals solve(std::size_t n, T *A, T *lambda, double eps,
+                std::vector<Rotation<T>> &rotations, std::size_t p = 1) {
   if (n == 0 || p == 0)
     throw std::invalid_argument("Expected n > 0 and threads > 0");
 
@@ -242,5 +226,5 @@ SolverStats solve(std::size_t n, T *A, T *lambda, double eps,
 
   if (data.error)
     throw std::runtime_error(data.error);
-  return data.stats;
+  return data.result;
 }
