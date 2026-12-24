@@ -1,6 +1,6 @@
 # Eigenvalues Finder
 
-Mетод вращений Якоби с циклическим выбором элемента.
+Поиск собственных значений вещественной симметричной матрицы методом вращений Якоби с циклическим выбором элемента. Паралельная реализация
 
 ## Сборка
 
@@ -11,12 +11,12 @@ cmake --build build
 
 ## Запуск
 
-```bash
-./build/eigenvalues_finder n m eps k [filename]
+```
+./build/eigenvalues_finder n m eps k threads [filename]
 ```
 
 ```bash
-./build/eigenvalues_finder 4 4 1e-15 2
-.build/eigenvalues_finder 4 4 1e-15 0 examples/matrix4.txt
+./build/eigenvalues_finder 4 4 1e-15 2 2
+./build/eigenvalues_finder 4 4 1e-15 0 2 examples/matrix4.txt
 ```
 

@@ -2,34 +2,49 @@
 
 #include <cmath>
 #include <cstddef>
+#include <vector>
 
-struct Invariants {
-  long double trace;
-  long double norm;
+struct Sums {
+  long double trace = 0;
+  long double diag_squared = 0;
+  long double off_squared = 0;
+};
+
+struct Residuals {
+  long double trace = 0;
+  long double norm = 0;
 };
 
 template <typename T>
-long double vector_norm(std::size_t count, const T *values) {
-  long double sum = 0;
-  for (std::size_t i = 0; i < count; ++i) {
-    const long double value = values[i];
-    sum += value * value;
+Sums matrix_sums(std::size_t n, const T *a, std::size_t tid,
+                 std::size_t threads) {
+  Sums sums;
+  for (std::size_t i = tid; i < n; i += threads) {
+    const long double d = a[i * n + i];
+    sums.trace += d;
+    sums.diag_squared += d * d;
+    for (std::size_t j = i + 1; j < n; ++j) {
+      const long double value = a[i * n + j];
+      sums.off_squared += value * value;
+    }
   }
-  return std::sqrt(sum);
+  sums.off_squared *= 2;
+  return sums;
 }
 
-template <typename T> Invariants matrix_invariants(std::size_t n, const T *a) {
-  long double trace = 0;
-  for (std::size_t i = 0; i < n; ++i)
-    trace += a[i * n + i];
-  return {trace, vector_norm(n * n, a)};
+inline Sums total_sums(const std::vector<Sums> &parts) {
+  Sums total;
+  for (const auto &part : parts) {
+    total.trace += part.trace;
+    total.diag_squared += part.diag_squared;
+    total.off_squared += part.off_squared;
+  }
+  return total;
 }
 
-template <typename T>
-Invariants residuals(std::size_t n, const T *x, const Invariants &original) {
-  long double sum = 0;
-  for (std::size_t i = 0; i < n; ++i)
-    sum += x[i];
-  return {std::abs(original.trace - sum),
-          std::abs(original.norm - vector_norm(n, x))};
+inline Residuals residuals(const Sums &original, const Sums &last) {
+  const long double norm =
+      std::sqrt(original.diag_squared + original.off_squared);
+  return {std::abs(original.trace - last.trace),
+          std::abs(norm - std::sqrt(last.diag_squared))};
 }

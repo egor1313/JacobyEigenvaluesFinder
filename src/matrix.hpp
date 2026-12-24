@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -46,8 +47,11 @@ void read_matrix(const std::string &filename, std::size_t n, T *a) {
       if (!input.eof() && !std::isspace(input.peek())) {
         throw std::runtime_error("Expected whitespace between matrix elements");
       }
-      if (i > j && value != a[j * n + i]) {
-        throw std::runtime_error("The matrix must be symmetric");
+      if (i > j) {
+        const T other = a[j * n + i];
+        const T scale = std::max(std::abs(value), std::abs(other));
+        if (std::abs(value - other) > std::numeric_limits<T>::epsilon() * scale)
+          throw std::runtime_error("The matrix must be symmetric");
       }
       a[i * n + j] = value;
     }
